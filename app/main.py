@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from rdflib import Graph
-from rdflib.query import Result
+from rdflib.query import Result, ResultRow
 from rdflib.plugins.sparql import prepareQuery
 
 from app.store.udc import UdcStore
@@ -58,9 +58,11 @@ def _graph_format(format_param: str | None, accept: str | None) -> tuple[str, st
 
 
 def _serialize_tsv(result: Result) -> str:
-    vars_ = [str(var) for var in result.vars]
+    vars_ = [str(var) for var in (result.vars or [])]
     lines = ["\t".join(f"?{name}" for name in vars_)]
     for row in result:
+        if not isinstance(row, ResultRow):
+            continue
         cells = []
         for term in row:
             if term is None:
