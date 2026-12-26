@@ -1,0 +1,15 @@
+[project]
+name = "udc-summary-query-service"
+version = "0.1.0"
+description = "Serve UDC Summaery as UNIX Socket with SPARQL."
+authors = [
+    {name = "Wei Ji (FlySkyPie)", email = "c445dj544@gmail.com"},
+]
+dependencies = []
+requires-python = "==3.15.*"
+readme = "README.md"
+license = "MIT"
+
+
+[tool.pdm]
+distribution = false
