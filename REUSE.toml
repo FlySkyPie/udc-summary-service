@@ -1,6 +1,13 @@
 version = 1
 
 [[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Wei Ji (FlySkyPie) <c445dj544@gmail.com>"
+SPDX-License-Identifier = "LicenseRef-MITNC-1.1"
+
+[[annotations]]
 path = "data/udcsummary-skos.rdf"
+precedence = "override"
 SPDX-FileCopyrightText = "© UDC Consortium, 2013"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
