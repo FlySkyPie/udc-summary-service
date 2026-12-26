@@ -8,53 +8,10 @@ from rdflib.query import Result, ResultRow
 from rdflib.plugins.sparql import prepareQuery
 
 from app.store.udc import UdcStore
-from app.constants import (
-    DEFAULT_GRAPH_FORMAT,
-    DEFAULT_SELECT_FORMAT,
-    GRAPH_FORMATS,
-    MAX_QUERY_LENGTH,
-    SELECT_FORMATS,
-)
+from app.constants import MAX_QUERY_LENGTH
+from app.utilities.negotiation import select_format, graph_format
 
 QUERY_LOCK = threading.Lock()
-
-
-def _select_format(format_param: str | None, accept: str | None) -> tuple[str, str]:
-    if format_param:
-        candidate = format_param.strip().lower()
-        if candidate in SELECT_FORMATS:
-            return SELECT_FORMATS[candidate]
-        raise HTTPException(
-            status_code=406,
-            detail=f"Unsupported format for SPARQL results: {format_param}",
-        )
-    if accept:
-        accepted = [part.split(";")[0].strip().lower() for part in accept.split(",")]
-        for media_type in accepted:
-            if media_type in SELECT_FORMATS:
-                return SELECT_FORMATS[media_type]
-            if media_type in ("*/*", "application/json"):
-                return DEFAULT_SELECT_FORMAT
-    return DEFAULT_SELECT_FORMAT
-
-
-def _graph_format(format_param: str | None, accept: str | None) -> tuple[str, str]:
-    if format_param:
-        candidate = format_param.strip().lower()
-        if candidate in GRAPH_FORMATS:
-            return GRAPH_FORMATS[candidate]
-        raise HTTPException(
-            status_code=406,
-            detail=f"Unsupported format for RDF graph: {format_param}",
-        )
-    if accept:
-        accepted = [part.split(";")[0].strip().lower() for part in accept.split(",")]
-        for media_type in accepted:
-            if media_type in GRAPH_FORMATS:
-                return GRAPH_FORMATS[media_type]
-            if media_type in ("*/*", "text/plain"):
-                return DEFAULT_GRAPH_FORMAT
-    return DEFAULT_GRAPH_FORMAT
 
 
 def _serialize_tsv(result: Result) -> str:
@@ -93,7 +50,7 @@ def _run_query(
 
     result_type = result.type
     if result_type in ("SELECT", "ASK"):
-        rdflib_format, media_type = _select_format(format_param, accept)
+        rdflib_format, media_type = select_format(format_param, accept)
         if result_type == "ASK" and rdflib_format in ("csv", "tsv"):
             raise HTTPException(
                 status_code=406,
@@ -106,7 +63,7 @@ def _run_query(
         return Response(content=payload, media_type=media_type)
 
     if result_type in ("CONSTRUCT", "DESCRIBE"):
-        rdflib_format, media_type = _graph_format(format_param, accept)
+        rdflib_format, media_type = graph_format(format_param, accept)
         payload = result.serialize(format=rdflib_format)
         return Response(content=payload, media_type=media_type)
 
