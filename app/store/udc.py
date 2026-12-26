@@ -5,9 +5,9 @@ from typing import Annotated
 from fastapi import Depends
 from rdflib import Graph
 
-UDC_SUMMARY_PATH = (
-    Path(__file__).resolve().parents[2] / "data" / "udcsummary-skos.rdf"
-)
+__all__ = ["UdcStore"]
+
+UDC_SUMMARY_PATH = Path(__file__).resolve().parents[2] / "data" / "udcsummary-skos.rdf"
 
 
 def get_udc_store() -> Iterator[Graph]:

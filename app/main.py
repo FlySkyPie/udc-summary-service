@@ -4,44 +4,16 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from rdflib import Graph
+from rdflib.query import Result
 from rdflib.plugins.sparql import prepareQuery
 
 from app.store.udc import UdcStore
-
-MAX_QUERY_LENGTH = 64 * 1024
-
-SELECT_FORMATS: dict[str, tuple[str, str]] = {
-    "json": ("json", "application/sparql-results+json"),
-    "application/sparql-results+json": ("json", "application/sparql-results+json"),
-    "xml": ("xml", "application/sparql-results+xml"),
-    "application/sparql-results+xml": ("xml", "application/sparql-results+xml"),
-    "csv": ("csv", "text/csv"),
-    "text/csv": ("csv", "text/csv"),
-    "tsv": ("tsv", "text/tab-separated-values"),
-    "text/tab-separated-values": ("tsv", "text/tab-separated-values"),
-}
-
-GRAPH_FORMATS: dict[str, tuple[str, str]] = {
-    "turtle": ("turtle", "text/turtle"),
-    "text/turtle": ("turtle", "text/turtle"),
-    "rdfxml": ("xml", "application/rdf+xml"),
-    "xml": ("xml", "application/rdf+xml"),
-    "application/rdf+xml": ("xml", "application/rdf+xml"),
-    "nt": ("nt", "application/n-triples"),
-    "ntriples": ("nt", "application/n-triples"),
-    "application/n-triples": ("nt", "application/n-triples"),
-    "json-ld": ("json-ld", "application/ld+json"),
-    "jsonld": ("json-ld", "application/ld+json"),
-    "application/ld+json": ("json-ld", "application/ld+json"),
-}
-
-DEFAULT_SELECT_FORMAT = (
-    "json",
-    "application/sparql-results+json",
-)
-DEFAULT_GRAPH_FORMAT = (
-    "turtle",
-    "text/turtle",
+from app.constants import (
+    DEFAULT_GRAPH_FORMAT,
+    DEFAULT_SELECT_FORMAT,
+    GRAPH_FORMATS,
+    MAX_QUERY_LENGTH,
+    SELECT_FORMATS,
 )
 
 QUERY_LOCK = threading.Lock()
@@ -85,7 +57,7 @@ def _graph_format(format_param: str | None, accept: str | None) -> tuple[str, st
     return DEFAULT_GRAPH_FORMAT
 
 
-def _serialize_tsv(result: Any) -> str:
+def _serialize_tsv(result: Result) -> str:
     vars_ = [str(var) for var in result.vars]
     lines = ["\t".join(f"?{name}" for name in vars_)]
     for row in result:
@@ -99,7 +71,9 @@ def _serialize_tsv(result: Any) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _run_query(store: Graph, query: str, accept: str | None, format_param: str | None) -> Response:
+def _run_query(
+    store: Graph, query: str, accept: str | None, format_param: str | None
+) -> Response:
     if len(query) > MAX_QUERY_LENGTH:
         raise HTTPException(
             status_code=413,
@@ -108,10 +82,12 @@ def _run_query(store: Graph, query: str, accept: str | None, format_param: str |
     try:
         prepareQuery(query)
     except Exception as exc:  # rdflib raises ParseException subclasses
-        raise HTTPException(status_code=400, detail=f"Invalid SPARQL query: {exc}") from exc
+        raise HTTPException(
+            status_code=400, detail=f"Invalid SPARQL query: {exc}"
+        ) from exc
 
     with QUERY_LOCK:
-        result = store.query(query)
+        result: Result = store.query(query)
 
     result_type = result.type
     if result_type in ("SELECT", "ASK"):
@@ -161,7 +137,7 @@ async def index() -> dict[str, Any]:
             "license": "CC-BY-SA-3.0",
             "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
         },
-        "example_query": "SELECT ?s ?label WHERE { ?s <http://www.w3.org/2004/02/skos/core#prefLabel> ?label . FILTER(LANG(?label) = \"en\") } LIMIT 10",
+        "example_query": 'SELECT ?s ?label WHERE { ?s <http://www.w3.org/2004/02/skos/core#prefLabel> ?label . FILTER(LANG(?label) = "en") } LIMIT 10',
     }
 
 
@@ -193,13 +169,18 @@ async def post_sparql(
         media_type = content_type.split(";")[0].strip().lower()
         if media_type == "application/sparql-query":
             query = (await request.body()).decode("utf-8")
-        elif media_type not in ("application/x-www-form-urlencoded", "multipart/form-data"):
+        elif media_type not in (
+            "application/x-www-form-urlencoded",
+            "multipart/form-data",
+        ):
             raise HTTPException(
                 status_code=415,
                 detail="Unsupported media type. Use application/sparql-query or application/x-www-form-urlencoded",
             )
 
     if not query:
-        raise HTTPException(status_code=400, detail="Missing required 'query' parameter")
+        raise HTTPException(
+            status_code=400, detail="Missing required 'query' parameter"
+        )
 
     return _run_query(store, query, accept, format)
