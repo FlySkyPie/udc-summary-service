@@ -2,6 +2,22 @@
 
 Serve UDC Summary as a UNIX socket service with SPARQL.
 
+## Setup
+
+```shell
+pdm install
+
+pdm run start
+```
+
+## Usage
+
+```shell
+curl --unix-socket /tmp/udc-summary.sock http://localhost/sparql \
+    --data-urlencode 'query=SELECT ?s ?label WHERE { ?s <http://www.w3.org/2004/02/skos/core#prefLabel> ?label . FILTER(LANG(?label) = "en") } LIMIT 10' \
+    -H 'accept: */*'
+```
+
 ## Licensing
 
 Original source code and documentation of this project are licensed under the
