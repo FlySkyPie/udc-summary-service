@@ -1,0 +1,22 @@
+services:
+  udc-summary:
+    image: ghcr.io/flyskypie/udc-summary-service:0.1.0
+    build:
+      context: ..
+      dockerfile: docker/dockerfile
+    # entrypoint: uvicorn app.main:app --uds /run/udc-summary/api.sock # Default: HTTP over Unix socket
+    # entrypoint: uvicorn app.main:app --host 0.0.0.0 --port 80 # HTTP server
+    volume:
+      - udc-api:/run/udc-summary
+
+  clinet:
+    image: docker.io/library/alpine/curl
+    volume:
+      - udc-api:/run/udc-summary:ro
+    depends_on:
+      udc-summary:
+        condition: service_healthy
+    entrypoint: ["sleep", "infinity"]
+
+volumes:
+  udc-api:
