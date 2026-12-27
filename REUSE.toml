@@ -11,3 +11,9 @@ path = "data/udcsummary-skos.rdf"
 precedence = "override"
 SPDX-FileCopyrightText = "© UDC Consortium, 2013"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = "app/serializers/sparql_tsv.py"
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (c) 2002-2026, RDFLib Team"
+SPDX-License-Identifier = "BSD-3-Clause"
