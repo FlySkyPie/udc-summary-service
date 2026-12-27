@@ -1,5 +1,8 @@
 __all__ = [
     "MAX_QUERY_LENGTH",
+    "MAX_RESULT_ROWS",
+    "QUERY_TIMEOUT_SECONDS",
+    "MAX_CONCURRENT_QUERIES",
     "SELECT_FORMATS",
     "GRAPH_FORMATS",
     "DEFAULT_SELECT_FORMAT",
@@ -7,6 +10,9 @@ __all__ = [
 ]
 
 MAX_QUERY_LENGTH = 64 * 1024
+MAX_RESULT_ROWS = 50_000
+QUERY_TIMEOUT_SECONDS = 30.0
+MAX_CONCURRENT_QUERIES = 8
 
 SELECT_FORMATS: dict[str, tuple[str, str]] = {
     "json": ("json", "application/sparql-results+json"),

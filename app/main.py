@@ -1,18 +1,70 @@
 import threading
 from typing import Annotated, Any
 
+import anyio
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
+from pyparsing.exceptions import ParseException
 from rdflib import Graph
 from rdflib.query import Result
-from rdflib.plugins.sparql import prepareQuery
 
 import app.serializers
+from app.constants import (
+    MAX_CONCURRENT_QUERIES,
+    MAX_QUERY_LENGTH,
+    MAX_RESULT_ROWS,
+    QUERY_TIMEOUT_SECONDS,
+)
 from app.store.udc import UdcStore
-from app.constants import MAX_QUERY_LENGTH
-from app.utilities.negotiation import select_format, graph_format
+from app.utilities.negotiation import graph_format, select_format
+from app.utilities.query import contains_service_clause
 
-QUERY_LOCK = threading.Lock()
+_QUERY_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_QUERIES)
+
+_PARSE_ERRORS = (SyntaxError, ParseException)
+
+
+def _query_and_serialize(
+    store: Graph, query: str, accept: str | None, format_param: str | None
+) -> tuple[bytes, str]:
+    try:
+        result: Result = store.query(query)
+    except _PARSE_ERRORS as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid SPARQL query: {exc}"
+        ) from exc
+
+    result_type = result.type
+    if result_type in ("SELECT", "ASK"):
+        rdflib_format, media_type = select_format(format_param, accept)
+        if result_type == "ASK" and rdflib_format in ("csv", "tsv"):
+            raise HTTPException(
+                status_code=406,
+                detail=f"Format '{rdflib_format}' is not supported for ASK queries",
+            )
+        if result_type == "SELECT" and len(result.bindings) > MAX_RESULT_ROWS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Query result exceeds maximum of {MAX_RESULT_ROWS} rows",
+            )
+        payload = result.serialize(format=rdflib_format)
+        return _as_bytes(payload), media_type
+
+    if result_type in ("CONSTRUCT", "DESCRIBE"):
+        rdflib_format, media_type = graph_format(format_param, accept)
+        if result.graph is not None and len(result.graph) > MAX_RESULT_ROWS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Query result exceeds maximum of {MAX_RESULT_ROWS} triples",
+            )
+        payload = result.serialize(format=rdflib_format)
+        return _as_bytes(payload), media_type
+
+    raise HTTPException(status_code=400, detail="Unsupported SPARQL query type")
+
+
+def _as_bytes(payload: bytes | str) -> bytes:
+    return payload if isinstance(payload, bytes) else payload.encode("utf-8")
 
 
 def _run_query(
@@ -23,33 +75,43 @@ def _run_query(
             status_code=413,
             detail=f"Query exceeds maximum length of {MAX_QUERY_LENGTH} characters",
         )
-    try:
-        prepareQuery(query)
-    except Exception as exc:  # rdflib raises ParseException subclasses
+    if contains_service_clause(query):
         raise HTTPException(
-            status_code=400, detail=f"Invalid SPARQL query: {exc}"
-        ) from exc
+            status_code=400,
+            detail="SERVICE clause is not allowed",
+        )
 
-    with QUERY_LOCK:
-        result: Result = store.query(query)
+    if not _QUERY_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503,
+            detail="Too many concurrent queries; try again later",
+            headers={"Retry-After": "1"},
+        )
+    try:
+        payload, media_type = _query_and_serialize(store, query, accept, format_param)
+    finally:
+        _QUERY_SEMAPHORE.release()
+    return Response(content=payload, media_type=media_type)
 
-    result_type = result.type
-    if result_type in ("SELECT", "ASK"):
-        rdflib_format, media_type = select_format(format_param, accept)
-        if result_type == "ASK" and rdflib_format in ("csv", "tsv"):
-            raise HTTPException(
-                status_code=406,
-                detail=f"Format '{rdflib_format}' is not supported for ASK queries",
+
+async def _run_query_async(
+    store: Graph, query: str, accept: str | None, format_param: str | None
+) -> Response:
+    try:
+        with anyio.fail_after(QUERY_TIMEOUT_SECONDS):
+            return await anyio.to_thread.run_sync(
+                _run_query,
+                store,
+                query,
+                accept,
+                format_param,
+                abandon_on_cancel=True,
             )
-        payload = result.serialize(format=rdflib_format)
-        return Response(content=payload, media_type=media_type)
-
-    if result_type in ("CONSTRUCT", "DESCRIBE"):
-        rdflib_format, media_type = graph_format(format_param, accept)
-        payload = result.serialize(format=rdflib_format)
-        return Response(content=payload, media_type=media_type)
-
-    raise HTTPException(status_code=400, detail="Unsupported SPARQL query type")
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Query timed out after {QUERY_TIMEOUT_SECONDS:g} seconds",
+        ) from exc
 
 
 app = FastAPI(title="UDC Summary Query Service")
@@ -88,13 +150,13 @@ async def healthz() -> dict[str, str]:
 
 
 @app.get("/sparql")
-def get_sparql(
+async def get_sparql(
     store: UdcStore,
     query: Annotated[str, Query(min_length=1)],
     accept: Annotated[str | None, Header()] = None,
     format: Annotated[str | None, Query()] = None,
 ) -> Response:
-    return _run_query(store, query, accept, format)
+    return await _run_query_async(store, query, accept, format)
 
 
 @app.post("/sparql")
@@ -124,4 +186,4 @@ async def post_sparql(
             status_code=400, detail="Missing required 'query' parameter"
         )
 
-    return _run_query(store, query, accept, format)
+    return await _run_query_async(store, query, accept, format)

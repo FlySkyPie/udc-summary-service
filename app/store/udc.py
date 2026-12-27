@@ -11,8 +11,8 @@ UDC_SUMMARY_PATH = Path(__file__).resolve().parents[2] / "data" / "udcsummary-sk
 
 
 def get_udc_store() -> Iterator[Graph]:
-    graph = Graph()
-    graph.parse(UDC_SUMMARY_PATH, format="xml")
+    graph = Graph(store="Oxigraph")
+    graph.parse(UDC_SUMMARY_PATH, format="ox-xml")
     try:
         yield graph
     finally:

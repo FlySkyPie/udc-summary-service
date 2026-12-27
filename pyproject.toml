@@ -5,7 +5,7 @@ description = "Serve UDC Summaery as UNIX Socket with SPARQL."
 authors = [
     {name = "Wei Ji (FlySkyPie)", email = "c445dj544@gmail.com"},
 ]
-dependencies = ["fastapi[standard]>=0.168.5", "rdflib>=7.6.0"]
+dependencies = ["fastapi[standard]>=0.168.5", "rdflib>=7.6.0", "oxrdflib>=0.5.0"]
 requires-python = "==3.15.*"
 readme = "README.md"
 license = "LicenseRef-MITNC-1.1 AND CC-BY-SA-3.0"
