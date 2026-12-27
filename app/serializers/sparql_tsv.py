@@ -47,6 +47,7 @@ from rdflib.term import (
 from rdflib.term import Literal as RDFLiteral
 
 _XSD_DOUBLE = XSD.double
+_XSD_STRING = XSD.string
 
 String = STRING_LITERAL1 | STRING_LITERAL2
 
@@ -162,9 +163,11 @@ def _tsv_quote_encode(s: str) -> str:
 
 def _serialize_literal(literal: RDFLiteral) -> str:
     """Serialize a literal with shorthand or TSV-safe quoted text."""
-    plain = literal._plain_literal_n3()
-    # SPARQL parses a leading sign separately, losing the double's lexical form.
-    if plain is not None and not (
+    plain = literal._literal_n3(use_plain=True)
+    # Only numeric/boolean shorthand is safe to reuse; string forms from
+    # _literal_n3 may contain triple quotes or raw tabs, which the TSV format
+    # forbids.
+    if not plain.startswith('"') and not (
         plain.startswith(("+", "-")) and literal.datatype == _XSD_DOUBLE
     ):
         return plain
@@ -174,10 +177,8 @@ def _serialize_literal(literal: RDFLiteral) -> str:
 
     if literal.language:
         return f"{encoded}@{literal.language}"
-    elif literal._written_datatype:
-        # An xsd:string literal is written as a simple literal, which reads
-        # back as the same literal.
-        return f"{encoded}^^<{literal._written_datatype}>"
+    elif literal.datatype is not None and literal.datatype != _XSD_STRING:
+        return f"{encoded}^^<{literal.datatype}>"
     else:
         return encoded
 

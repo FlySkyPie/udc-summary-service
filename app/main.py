@@ -4,30 +4,15 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from rdflib import Graph
-from rdflib.query import Result, ResultRow
+from rdflib.query import Result
 from rdflib.plugins.sparql import prepareQuery
 
+import app.serializers
 from app.store.udc import UdcStore
 from app.constants import MAX_QUERY_LENGTH
 from app.utilities.negotiation import select_format, graph_format
 
 QUERY_LOCK = threading.Lock()
-
-
-def _serialize_tsv(result: Result) -> str:
-    vars_ = [str(var) for var in (result.vars or [])]
-    lines = ["\t".join(f"?{name}" for name in vars_)]
-    for row in result:
-        if not isinstance(row, ResultRow):
-            continue
-        cells = []
-        for term in row:
-            if term is None:
-                cells.append("")
-            else:
-                cells.append(term.n3())
-        lines.append("\t".join(cells))
-    return "\n".join(lines) + "\n"
 
 
 def _run_query(
@@ -56,10 +41,7 @@ def _run_query(
                 status_code=406,
                 detail=f"Format '{rdflib_format}' is not supported for ASK queries",
             )
-        if rdflib_format == "tsv" and result_type == "SELECT":
-            payload = _serialize_tsv(result).encode("utf-8")
-        else:
-            payload = result.serialize(format=rdflib_format)
+        payload = result.serialize(format=rdflib_format)
         return Response(content=payload, media_type=media_type)
 
     if result_type in ("CONSTRUCT", "DESCRIBE"):
