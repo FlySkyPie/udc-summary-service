@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+
+ARG PYTHON_BASE=3.15-slim
+
+FROM python:${PYTHON_BASE} AS builder
+
+ARG PDM_VERSION=2.29.8
+
+ENV PDM_CHECK_UPDATE=false \
+    PDM_VENV_IN_PROJECT=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN pip install --no-cache-dir "pdm==${PDM_VERSION}"
+
+WORKDIR /project
+
+COPY pyproject.toml pdm.lock README.md LICENSE ./
+COPY LICENSES ./LICENSES
+
+RUN pdm install --check --prod --no-editable --no-self
+
+FROM python:${PYTHON_BASE} AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/project \
+    PATH=/project/.venv/bin:${PATH}
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /project --shell /usr/sbin/nologin app \
+    && mkdir -p /project /run/udc-summary \
+    && chown -R app:app /project /run/udc-summary
+
+WORKDIR /project
+
+COPY --from=builder --chown=app:app /project/.venv /project/.venv
+COPY --chown=app:app app ./app
+COPY --chown=app:app data ./data
+COPY --chown=app:app docker/healthcheck.py /usr/local/bin/healthcheck.py
+
+USER app
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--uds", "/run/udc-summary/api.sock"]
