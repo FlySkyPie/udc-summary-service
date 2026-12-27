@@ -1,6 +1,6 @@
 [project]
 name = "udc-summary-query-service"
-version = "0.1.0"
+version = "0.1.1"
 description = "Serve UDC Summaery as UNIX Socket with SPARQL."
 authors = [
     {name = "Wei Ji (FlySkyPie)", email = "c445dj544@gmail.com"},
